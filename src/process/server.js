@@ -14,14 +14,28 @@ app.get("/", (_, res) => {
 });
 
 const sshConnections = new Map();
+const MAX_CONNECTIONS = 100; // Limit concurrent connections
+
+// Precompile regex for better performance
+const ansiRegex = /\x1b\[[0-9;?]*[a-zA-Z]/g;
 
 // Function to clean ANSI escape sequences
 function cleanAnsiSequences(text) {
     // Remove ANSI escape sequences (like [?2004h, [?2004l, colors, etc.)
-    return text.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
+    // Reset lastIndex for reusable global regex
+    ansiRegex.lastIndex = 0;
+    return text.replace(ansiRegex, '');
 }
 
 wss.on("connection", (ws) => {
+    // Enforce connection limit
+    if (sshConnections.size >= MAX_CONNECTIONS) {
+        console.warn(`Connection limit reached (${sshConnections.size}), rejecting new connection`);
+        ws.send('Server at capacity. Please try again later.\n');
+        ws.close();
+        return;
+    }
+    
     console.log("New client connected");
 
     ws.on("message", (message) => {
@@ -104,14 +118,19 @@ function connectSSH(ws, hostname, password) {
             stream.on('data', (data) => {
                 const output = data.toString();
                 const cleanedOutput = cleanAnsiSequences(output);
-                console.log('SSH output:', cleanedOutput);
+                // Reduce console.log overhead in production
+                if (process.env.NODE_ENV !== 'production') {
+                    console.log('SSH output:', cleanedOutput);
+                }
                 ws.send(cleanedOutput);
             });
 
             stream.stderr.on('data', (data) => {
                 const error = data.toString();
                 const cleanedError = cleanAnsiSequences(error);
-                console.error('SSH stderr:', cleanedError);
+                if (process.env.NODE_ENV !== 'production') {
+                    console.error('SSH stderr:', cleanedError);
+                }
                 ws.send(`ERROR: ${cleanedError}`);
             });
         });
