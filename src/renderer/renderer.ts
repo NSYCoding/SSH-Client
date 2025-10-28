@@ -56,8 +56,9 @@ const observer = new MutationObserver(() => {
     }
 });
 
-
+// Use more specific observation to reduce overhead
 observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['style']
+    attributeFilter: ['style'],
+    attributeOldValue: false // Don't track old values to save memory
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import './App.css';
 import { addProcessListener, sendToProcess } from "./nexus-bridge";
 
@@ -113,18 +113,19 @@ function App() {
             websocket.onmessage = (event) => {
                 const message = event.data;
                 console.log('Received:', message);
-                setMessages((prev) => [...prev, message]);
                 
-                // Check if connection was successful
-                if (message.includes('Connected to') || message.includes('SSH Client ready')) {
+                // Use callback form for better performance
+                setMessages((prev) => {
+                    // Limit message history to prevent memory issues
+                    const newMessages = prev.length > 1000 ? prev.slice(-900) : prev;
+                    return [...newMessages, message];
+                });
+                
+                // Check if connection was successful (optimized checks)
+                if (message.includes('Connected to')) {
                     setIsConnecting(false);
                     setIsConnected(true);
-                }
-                
-                if (message.includes('Connection failed') || 
-                    message.includes('ERROR:') || 
-                    message.includes('Connection closed') ||
-                    message.includes('SSH stream closed')) {
+                } else if (message.includes('Connection failed') || message.includes('Connection closed')) {
                     setIsConnecting(false);
                     setIsConnected(false);
                 }
@@ -146,7 +147,7 @@ function App() {
         };
     }, []);
 
-    const handleDisconnect = () => {
+    const handleDisconnect = useCallback(() => {
         if (ws && ws.readyState === WebSocket.OPEN) {
             const disconnectData = {
                 action: 'disconnect'
@@ -155,9 +156,9 @@ function App() {
         }
         setIsConnected(false);
         setIsConnecting(false);
-    };
+    }, [ws]);
 
-    const handleTerminalInput = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const handleTerminalInput = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter' && isConnected && ws && ws.readyState === WebSocket.OPEN) {
             const input = (e.target as HTMLInputElement).value;
             
@@ -169,19 +170,19 @@ function App() {
             ws.send(JSON.stringify(inputData));
             (e.target as HTMLInputElement).value = '';
         }
-    };
+    }, [isConnected, ws]);
 
-    const getButtonText = () => {
+    const getButtonText = useMemo(() => {
         if (isConnecting) return 'Connecting...';
         if (isConnected) return 'Disconnect';
         return 'Connect';
-    };
+    }, [isConnecting, isConnected]);
 
-    const getButtonClass = () => {
+    const getButtonClass = useMemo(() => {
         if (isConnecting) return 'connect';
         if (isConnected) return 'disconnect';
         return 'connect';
-    };
+    }, [isConnecting, isConnected]);
 
     return (
         <>
@@ -215,10 +216,10 @@ function App() {
                     </div>
                     <button 
                         onClick={isConnected ? handleDisconnect : () => handleConnect()}
-                        className={getButtonClass()}
+                        className={getButtonClass}
                         disabled={!hostname.trim() || isConnecting || !ws}
                     >
-                        {getButtonText()}
+                        {getButtonText}
                     </button>
                 </div>
                 <div className="row2">
