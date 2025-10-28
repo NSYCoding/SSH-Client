@@ -3,6 +3,8 @@ import './App.css';
 import { addProcessListener, sendToProcess } from "./nexus-bridge";
 
 const WS_URL = "ws://localhost:3230";
+const MAX_MESSAGE_HISTORY = 1000;
+const TRIM_TO_SIZE = 900;
 
 function App() {
     const [messages, setMessages] = useState<string[]>([]);
@@ -117,7 +119,7 @@ function App() {
                 // Use callback form for better performance
                 setMessages((prev) => {
                     // Limit message history to prevent memory issues
-                    const newMessages = prev.length > 1000 ? prev.slice(-900) : prev;
+                    const newMessages = prev.length > MAX_MESSAGE_HISTORY ? prev.slice(-TRIM_TO_SIZE) : prev;
                     return [...newMessages, message];
                 });
                 

@@ -16,13 +16,6 @@ app.get("/", (_, res) => {
 const sshConnections = new Map();
 const MAX_CONNECTIONS = 100; // Limit concurrent connections
 
-// Periodic cleanup of stale connections
-setInterval(() => {
-    if (sshConnections.size > MAX_CONNECTIONS) {
-        console.warn(`Connection limit reached: ${sshConnections.size}`);
-    }
-}, 60000); // Check every minute
-
 // Precompile regex for better performance
 const ansiRegex = /\x1b\[[0-9;?]*[a-zA-Z]/g;
 
@@ -35,6 +28,14 @@ function cleanAnsiSequences(text) {
 }
 
 wss.on("connection", (ws) => {
+    // Enforce connection limit
+    if (sshConnections.size >= MAX_CONNECTIONS) {
+        console.warn(`Connection limit reached (${sshConnections.size}), rejecting new connection`);
+        ws.send('Server at capacity. Please try again later.\n');
+        ws.close();
+        return;
+    }
+    
     console.log("New client connected");
 
     ws.on("message", (message) => {
